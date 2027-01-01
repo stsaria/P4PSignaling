@@ -24,11 +24,11 @@ spec:
               value: "0.0.0.0"
             - name: BIND_PORT
               value: "15987"
-            - name: ED25519_PRIVATE_KEY_HEX
+            - name: MLDSA65_PRIVATE_KEY_SEED_HEX
               valueFrom:
                 secretKeyRef:
                   name: p4psignaling
-                  key: ED25519_PRIVATE_KEY_HEX
+                  key: MLDSA65_PRIVATE_KEY_SEED_HEX
           ports:
             - name: p4p
               containerPort: 15987

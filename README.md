@@ -26,6 +26,12 @@ Use the corresponding macOS filename on macOS. On Windows, run
 Configuration uses the same environment variables as the Python package. A
 `.env` file can also be placed next to the executable.
 
+`WORKERS` controls the number of independent signaling processes. `0` (the
+default) uses the available CPU count, `1` runs a single process, and values
+above `1` let the UDP kernel distribute packets across processes using
+`SO_REUSEPORT`. Each process uses the same configured ML-DSA-65 seed and
+NodeDHT configuration. Multi-process mode requires a non-zero `BIND_PORT`.
+
 ## Run with Docker and Kubernetes
 
 On each version tag, CI builds and publishes the image to
@@ -52,17 +58,17 @@ from `.env`. Keep the private key unchanged across restarts to preserve the
 server identity.
 
 Before deploying, create the `p4psignaling` Kubernetes Secret with a
-64-character hexadecimal Ed25519 private key as `ED25519_PRIVATE_KEY_HEX`.
-Use a secret manager for production, and keep the same key across pod restarts
-to preserve the server identity. For a local setup, generate a key in a
-temporary file and create the Secret:
+64-character hexadecimal ML-DSA-65 private-key seed as
+`MLDSA65_PRIVATE_KEY_SEED_HEX`. The seed is 32 bytes and must remain unchanged
+across restarts to preserve the server identity. For a local setup, generate a
+seed in a temporary file and create the Secret:
 
 ```bash
 key_file="$(mktemp)"
 trap 'rm -f "$key_file"' EXIT
 openssl rand -hex 32 > "$key_file"
 kubectl create secret generic p4psignaling \
-  --from-file=ED25519_PRIVATE_KEY_HEX="$key_file"
+  --from-file=MLDSA65_PRIVATE_KEY_SEED_HEX="$key_file"
 ```
 
 Then deploy the single-replica workload and UDP LoadBalancer Service:

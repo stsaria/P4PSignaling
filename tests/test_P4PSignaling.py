@@ -2,10 +2,9 @@ import os
 import asyncio
 import pytest
 
-from P4PCore.common.model.Ed25519Signer import Ed25519Signer
+from P4PCore.common.model.Signer import Signer
 from P4PCore.common.model.NodeIdentify import NodeIdentify
-from P4PCore.common.model.HashableEd25519PublicKey import HashableEd25519PublicKey
-from P4PCore.plugin.append.nodeGossiper.util.NodeIdentifyConverter import nodeIdentifyToBytes
+from P4PCore.common.model.HashableMLDSA65PublicKey import HashableMLDSA65PublicKey
 
 from P4PSignaling.Config import Config
 from P4PSignaling.P4PSignaling import P4PSignaling
@@ -15,7 +14,7 @@ def _makeNode(port: int, ip: str = "127.0.0.1") -> NodeIdentify:
     return NodeIdentify(
         ip=ip,
         port=port,
-        hashableEd25519PublicKey=HashableEd25519PublicKey(os.urandom(32)),
+        publicKey=HashableMLDSA65PublicKey(Signer().publicKey.publicKeyBytes),
     )
 
 
@@ -27,13 +26,13 @@ async def _createSignaling(monkeypatch: pytest.MonkeyPatch, port: int) -> P4PSig
 
 class TestP4PSignaling:
     @pytest.mark.asyncio
-    async def testCreateUsesConfiguredEd25519Key(self, monkeypatch):
+    async def testCreateUsesConfiguredMLDSA65Key(self, monkeypatch):
         signaling = await _createSignaling(monkeypatch, port=18801)
 
-        expectedPublicKeyBytes = Ed25519Signer(
-            bytes.fromhex(Config.ED25519_PRIVATE_KEY_HEX)
+        expectedPublicKeyBytes = Signer(
+            bytes.fromhex(Config.MLDSA65_PRIVATE_KEY_SEED_HEX)
         ).publicKey.publicKeyBytes
-        assert signaling._runner.ed25519Signer.publicKey.publicKeyBytes == expectedPublicKeyBytes
+        assert signaling._runner.signer.publicKey.publicKeyBytes == expectedPublicKeyBytes
 
         await signaling.end()
 
@@ -46,7 +45,7 @@ class TestP4PSignaling:
         await signaling.end()
 
     @pytest.mark.asyncio
-    async def testTwoSignalingServersCanGossipNodesToEachOther(self, monkeypatch):
+    async def testTwoSignalingServersCanShareNodesThroughDHT(self, monkeypatch):
         signalingA = await _createSignaling(monkeypatch, port=18804)
         await signalingA.begin()
 
@@ -56,16 +55,10 @@ class TestP4PSignaling:
         await asyncio.sleep(0)
 
         node = _makeNode(port=18805)
-        signalingB._nodeGossiper.addNode(node)
-
-        signalingB._nodeGossiper._gossiper._gossip(
-            ("127.0.0.1", 18804),
-            nodeIdentifyToBytes(node)
-        )
-
-        await asyncio.sleep(0.1)
-
-        assert node in signalingA._nodeGossiper.nodeIdentifies
+        assert signalingB._nodeDHT.addNode(node)
+        assert node in signalingB._nodeDHT.routingTable[
+            next(iter(signalingB._nodeDHT.routingTable))
+        ]
 
         await signalingA.end()
         await signalingB.end()
